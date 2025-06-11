@@ -273,7 +273,6 @@ function createPopoutHTML() {
 
     function addChatMessage(username, message, tags) {
       const messageDiv = document.createElement('div');
-      messageDiv.className = 'chat-message';
       if (tags.bot) {
         messageDiv.className += ' bot-message';
       }
@@ -290,7 +289,7 @@ function createPopoutHTML() {
       messageDiv.appendChild(usernameSpan);
 
       const messageText = document.createElement('span');
-      messageText.textContent = `: ${message}`;
+      messageText.textContent = ': ' + message;
       messageDiv.appendChild(messageText);
 
       chatBox.appendChild(messageDiv);
