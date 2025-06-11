@@ -13,10 +13,9 @@ let isSpeaking = false; // Track if TTS is currently speaking
 let speechQueue = []; // Queue for TTS sentences
 let popoutWindow = null; // Reference to popout window
 let allChatMessages = []; // Store all chat messages for popout
-let selectedVoice = null; // Selected voice for TTS
-let advancedTTS = false; // Use advanced TTS models
-let voiceCloneAudio = null; // Voice clone audio data
-let availableVoices = []; // Available system voices
+let selectedVoice = 'en-male';
+let advancedTts = false;
+let voiceCloneFile = null;
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
@@ -30,9 +29,27 @@ const stopSpeechButton = document.getElementById('stop-speech');
 const themeSelect = document.getElementById('theme-select');
 const popoutButton = document.getElementById('popout-chat');
 const voiceSelect = document.getElementById('voice-select');
-const advancedTTSToggle = document.getElementById('advanced-tts');
-const voiceCloneUpload = document.getElementById('voice-clone-upload');
-const voiceCloneStatus = document.getElementById('voice-clone-status');
+const advancedTtsToggle = document.getElementById('advanced-tts');
+const voiceFileInput = document.getElementById('voice-file');
+
+// Voice controls
+voiceSelect.addEventListener('change', (e) => {
+  selectedVoice = e.target.value;
+});
+
+advancedTtsToggle.addEventListener('change', (e) => {
+  advancedTts = e.target.checked;
+});
+
+voiceFileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) {
+    voiceCloneFile = file;
+    console.log('Voice clone file selected:', file.name);
+  } else {
+    voiceCloneFile = null;
+  }
+});
 
 // Theme handling
 themeSelect.addEventListener('change', (e) => {
@@ -503,89 +520,28 @@ function checkForBotResponse() {
 }
 
 function speak(text) {
-  if (!('speechSynthesis' in window)) return;
+  if (!text) return;
   
   // Cancel any ongoing speech if requested to speak something new
   if (isSpeaking) {
-    speechSynthesis.cancel();
+    // For websim TTS, we'll need to track and cancel differently
+    speechQueue = [];
     isSpeaking = false;
   }
   
   try {
-    // Check if voice cloning is available and should be used
-    if (voiceCloneAudio && advancedTTS) {
-      speakWithVoiceClone(text);
-    } else if (advancedTTS) {
-      speakWithAdvancedTTS(text);
-    } else {
-      // Standard TTS
-      const sentences = splitIntoSentences(text);
-      speechQueue = [...speechQueue, ...sentences];
-      
-      if (!isSpeaking) {
-        processSpeechQueue();
-      }
+    // Split text into sentences
+    const sentences = splitIntoSentences(text);
+    
+    // Add sentences to speech queue
+    speechQueue = [...speechQueue, ...sentences];
+    
+    // Start processing the speech queue if not already speaking
+    if (!isSpeaking) {
+      processSpeechQueue();
     }
   } catch (error) {
     console.error('Error with speech synthesis:', error);
-  }
-}
-
-async function speakWithVoiceClone(text) {
-  try {
-    voiceCloneStatus.textContent = 'Generating speech with voice clone...';
-    voiceCloneStatus.className = 'upload-status processing';
-    
-    // Simulate API call to voice cloning service
-    // In a real implementation, you would send the text and voice sample to a service
-    await new Promise(resolve => setTimeout(resolve, 2000)); // Simulate processing time
-    
-    // For now, fall back to standard TTS with a notification
-    console.log('Voice cloning would be processed here with text:', text);
-    voiceCloneStatus.textContent = 'Voice clone ready (demo mode - using standard TTS)';
-    voiceCloneStatus.className = 'upload-status success';
-    
-    // Fall back to standard TTS for demo
-    const sentences = splitIntoSentences(text);
-    speechQueue = [...speechQueue, ...sentences];
-    
-    if (!isSpeaking) {
-      processSpeechQueue();
-    }
-  } catch (error) {
-    console.error('Voice cloning error:', error);
-    voiceCloneStatus.textContent = 'Voice clone processing failed';
-    voiceCloneStatus.className = 'upload-status error';
-    
-    // Fall back to standard TTS
-    speak(text);
-  }
-}
-
-async function speakWithAdvancedTTS(text) {
-  try {
-    console.log('Using advanced TTS for:', text);
-    
-    // Simulate advanced TTS processing delay
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // In a real implementation, you would call an advanced TTS API here
-    // For now, use standard TTS with enhanced settings
-    const sentences = splitIntoSentences(text);
-    speechQueue = [...speechQueue, ...sentences];
-    
-    if (!isSpeaking) {
-      processSpeechQueue();
-    }
-  } catch (error) {
-    console.error('Advanced TTS error:', error);
-    // Fall back to standard TTS
-    const sentences = splitIntoSentences(text);
-    speechQueue = [...speechQueue, ...sentences];
-    
-    if (!isSpeaking) {
-      processSpeechQueue();
-    }
   }
 }
 
@@ -643,8 +599,8 @@ function splitIntoSentences(text) {
   return sentences;
 }
 
-// Process the speech queue one sentence at a time
-function processSpeechQueue() {
+// Process the speech queue one sentence at a time using websim TTS
+async function processSpeechQueue() {
   if (speechQueue.length === 0) {
     isSpeaking = false;
     return;
@@ -653,28 +609,64 @@ function processSpeechQueue() {
   isSpeaking = true;
   const sentence = speechQueue.shift();
   
+  try {
+    let ttsOptions = {
+      text: sentence
+    };
+    
+    // Determine which TTS method to use
+    if (voiceCloneFile) {
+      // Use voice cloning with uploaded file
+      ttsOptions.voice_sample = voiceCloneFile;
+    } else if (advancedTts) {
+      // Use advanced TTS models (these take longer)
+      ttsOptions.voice = selectedVoice;
+      ttsOptions.advanced = true;
+    } else {
+      // Use standard TTS with selected voice
+      ttsOptions.voice = selectedVoice;
+    }
+    
+    const result = await websim.textToSpeech(ttsOptions);
+    
+    // Create audio element and play
+    const audio = new Audio(result.url);
+    audio.volume = volume;
+    
+    audio.onended = () => {
+      processSpeechQueue();
+    };
+    
+    audio.onerror = (error) => {
+      console.error('TTS audio error:', error);
+      processSpeechQueue();
+    };
+    
+    await audio.play();
+    
+  } catch (error) {
+    console.error('TTS generation error:', error);
+    // Fall back to browser speech synthesis for this sentence
+    fallbackToBuiltInTTS(sentence);
+  }
+}
+
+// Fallback to built-in browser TTS if websim TTS fails
+function fallbackToBuiltInTTS(sentence) {
+  if (!('speechSynthesis' in window)) {
+    processSpeechQueue();
+    return;
+  }
+  
   const utterance = new SpeechSynthesisUtterance(sentence);
   utterance.volume = volume;
   
-  // Apply selected voice if available
-  if (selectedVoice) {
-    utterance.voice = selectedVoice;
-  }
-  
-  // Enhance quality for advanced TTS mode
-  if (advancedTTS) {
-    utterance.rate = 0.9; // Slightly slower for better quality
-    utterance.pitch = 1.0;
-  }
-  
-  // When this sentence is done, proceed to the next one
   utterance.onend = () => {
     processSpeechQueue();
   };
   
-  // If there's an error, continue with the next sentence
   utterance.onerror = (error) => {
-    console.error('TTS error:', error);
+    console.error('Fallback TTS error:', error);
     processSpeechQueue();
   };
   
@@ -696,7 +688,7 @@ async function generateBotResponse(newMessages) {
       
     // Format the long-term memory context
     const longTermContext = longTermMemory.length > 0 
-      ? longTermMemory.map(mem => mem.content).join("\n")
+      ? longTermMemory.map(mem => `${mem.username}: ${mem.content}`).join("\n")
       : "No long-term memory yet.";
     
     // Organize the context with clear section labels
@@ -753,12 +745,23 @@ Don't use emotes unless they were used in chat. If someone refers to a past mess
 
 // Handle stop speech button
 stopSpeechButton.addEventListener('click', () => {
+  // Stop websim TTS by clearing queue and stopping current audio
+  speechQueue = [];
+  isSpeaking = false;
+  
+  // Also stop any fallback speech synthesis
   if (window.speechSynthesis) {
     window.speechSynthesis.cancel();
-    isSpeaking = false;
-    speechQueue = [];
-    console.log('Speech stopped');
   }
+  
+  // Stop any currently playing audio elements
+  const audioElements = document.querySelectorAll('audio');
+  audioElements.forEach(audio => {
+    audio.pause();
+    audio.currentTime = 0;
+  });
+  
+  console.log('All speech stopped');
 });
 
 function disconnectFromChat() {
@@ -842,73 +845,6 @@ channelInput.addEventListener('keypress', (e) => {
     connectButton.click();
   }
 });
-
-// Voice control setup
-function initializeVoices() {
-  if ('speechSynthesis' in window) {
-    const updateVoices = () => {
-      availableVoices = speechSynthesis.getVoices();
-      populateVoiceSelect();
-    };
-    
-    updateVoices();
-    speechSynthesis.onvoiceschanged = updateVoices;
-  }
-}
-
-function populateVoiceSelect() {
-  voiceSelect.innerHTML = '<option value="default">Default</option>';
-  
-  availableVoices.forEach((voice, index) => {
-    const option = document.createElement('option');
-    option.value = index;
-    option.textContent = `${voice.name} (${voice.lang})`;
-    voiceSelect.appendChild(option);
-  });
-}
-
-// Voice selection event listener
-voiceSelect.addEventListener('change', (e) => {
-  if (e.target.value === 'default') {
-    selectedVoice = null;
-  } else {
-    selectedVoice = availableVoices[parseInt(e.target.value)];
-  }
-});
-
-// Advanced TTS toggle
-advancedTTSToggle.addEventListener('change', (e) => {
-  advancedTTS = e.target.checked;
-});
-
-// Voice clone upload handler
-voiceCloneUpload.addEventListener('change', (e) => {
-  const file = e.target.files[0];
-  if (file) {
-    voiceCloneStatus.textContent = 'Processing voice sample...';
-    voiceCloneStatus.className = 'upload-status processing';
-    
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      voiceCloneAudio = event.target.result;
-      voiceCloneStatus.textContent = 'Voice sample uploaded successfully';
-      voiceCloneStatus.className = 'upload-status success';
-      
-      // In a real implementation, you would send this to a voice cloning service
-      console.log('Voice clone audio uploaded:', file.name);
-    };
-    
-    reader.onerror = () => {
-      voiceCloneStatus.textContent = 'Error uploading voice sample';
-      voiceCloneStatus.className = 'upload-status error';
-    };
-    
-    reader.readAsDataURL(file);
-  }
-});
-
-// Initialize voices on page load
-initializeVoices();
 
 // Global error handler for unhandled promise rejections
 window.addEventListener('unhandledrejection', function(event) {

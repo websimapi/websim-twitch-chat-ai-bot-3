@@ -275,72 +275,6 @@
     input:checked + .slider:before {
       transform: translateX(26px);
     }
-
-    .voice-config {
-      margin-bottom: 15px;
-      padding: 10px;
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      background: var(--container-bg);
-    }
-
-    .voice-config h4 {
-      margin: 0 0 10px 0;
-      color: var(--text-color);
-    }
-
-    .voice-controls {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .control-group {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .control-group label {
-      min-width: 120px;
-      font-weight: normal;
-    }
-
-    #voice-select {
-      padding: 5px;
-      background: var(--container-bg);
-      color: var(--text-color);
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      min-width: 200px;
-    }
-
-    #voice-clone-upload {
-      background: var(--container-bg);
-      color: var(--text-color);
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      padding: 5px;
-    }
-
-    .upload-status {
-      font-size: 0.9em;
-      color: var(--timestamp-color);
-      font-style: italic;
-    }
-
-    .upload-status.success {
-      color: var(--bot-username-color);
-    }
-
-    .upload-status.error {
-      color: #dc2626;
-    }
-
-    .upload-status.processing {
-      color: var(--primary-color);
-    }
   </style>
 </head>
 <body>
@@ -365,33 +299,6 @@
     <div id="bot-config">
       <h3>Bot Configuration</h3>
       <textarea id="bot-context" placeholder="Enter the AI bot's context/personality here..."></textarea>
-      
-      <div class="voice-config">
-        <h4>Voice Settings</h4>
-        <div class="voice-controls">
-          <div class="control-group">
-            <label for="voice-select">Voice:</label>
-            <select id="voice-select">
-              <option value="default">Default</option>
-            </select>
-          </div>
-          
-          <div class="control-group">
-            <label class="toggle-switch">
-              <input type="checkbox" id="advanced-tts">
-              <span class="slider"></span>
-            </label>
-            <span>Advanced TTS (slower but higher quality)</span>
-          </div>
-          
-          <div class="control-group">
-            <label for="voice-clone-upload">Voice Clone Sample:</label>
-            <input type="file" id="voice-clone-upload" accept="audio/*">
-            <span id="voice-clone-status" class="upload-status"></span>
-          </div>
-        </div>
-      </div>
-      
       <div class="controls">
         <label class="toggle-switch">
           <input type="checkbox" id="bot-enabled">
@@ -401,6 +308,40 @@
         <label>
           <input type="range" id="volume-control" min="0" max="1" step="0.1" value="0.5">
           TTS Volume
+        </label>
+        <label>
+          Voice:
+          <select id="voice-select">
+            <option value="en-male">English Male</option>
+            <option value="en-female">English Female</option>
+            <option value="es-male">Spanish Male</option>
+            <option value="es-female">Spanish Female</option>
+            <option value="fr-male">French Male</option>
+            <option value="fr-female">French Female</option>
+            <option value="de-male">German Male</option>
+            <option value="de-female">German Female</option>
+            <option value="it-male">Italian Male</option>
+            <option value="it-female">Italian Female</option>
+            <option value="pt-male">Portuguese Male</option>
+            <option value="pt-female">Portuguese Female</option>
+            <option value="ru-male">Russian Male</option>
+            <option value="ru-female">Russian Female</option>
+            <option value="zh-male">Chinese Male</option>
+            <option value="zh-female">Chinese Female</option>
+            <option value="ko-male">Korean Male</option>
+            <option value="ko-female">Korean Female</option>
+            <option value="hi-male">Hindi Male</option>
+            <option value="hi-female">Hindi Female</option>
+          </select>
+        </label>
+        <label class="toggle-switch">
+          <input type="checkbox" id="advanced-tts">
+          <span class="slider"></span>
+        </label>
+        <span>Advanced TTS</span>
+        <label>
+          Voice Clone:
+          <input type="file" id="voice-file" accept=".wav,.mp3" style="width: 150px;">
         </label>
         <button id="stop-speech" class="speech-control">Stop Speech</button>
         <button id="popout-chat" class="popout-btn">Pop-out Chat</button>
