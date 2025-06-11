@@ -477,6 +477,57 @@ function connectToChat() {
   }
 }
 
+// Generate bot response using AI
+async function generateBotResponse(newMessages) {
+  try {
+    const context = botContext.value.trim();
+    
+    // Build the system message with bot context
+    let systemMessage = "You are a helpful Twitch chat bot. ";
+    if (context) {
+      systemMessage += context;
+    } else {
+      systemMessage += "You are friendly, engaging, and respond naturally to chat messages. Keep responses concise and conversational.";
+    }
+    
+    // Prepare messages for the AI
+    const messages = [
+      {
+        role: "system",
+        content: systemMessage
+      }
+    ];
+    
+    // Add long-term memory context if available
+    if (longTermMemory.length > 0) {
+      const memoryContext = longTermMemory.map(msg => msg.content).join('\n');
+      messages.push({
+        role: "system",
+        content: `Previous important interactions: ${memoryContext}`
+      });
+    }
+    
+    // Add recent conversation history
+    conversationHistory.forEach(msg => {
+      messages.push({
+        role: msg.role,
+        content: msg.content
+      });
+    });
+    
+    // Generate response
+    const completion = await websim.chat.completions.create({
+      messages: messages
+    });
+    
+    return completion.content;
+    
+  } catch (error) {
+    console.error('Error generating bot response:', error);
+    return null;
+  }
+}
+
 // Check if any message in the queue refers to a previously processed message
 function isReferringToPreviousMessage(message) {
   // Simple check - see if any usernames from processed messages appear in this new message
