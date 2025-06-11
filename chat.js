@@ -554,7 +554,7 @@ async function speakWithVoiceClone(text) {
     }
   } catch (error) {
     console.error('Voice cloning error:', error);
-    voiceCloneStatus.textContent = 'Voice clone processing failed';
+    voiceCloneStatus.textContent = 'Error uploading voice sample';
     voiceCloneStatus.className = 'upload-status error';
     
     // Fall back to standard TTS
@@ -681,74 +681,79 @@ function processSpeechQueue() {
   speechSynthesis.speak(utterance);
 }
 
-async function generateBotResponse(newMessages) {
-  try {
-    const botConfigContext = botContext.value || "You are a friendly and helpful Twitch chat bot.";
-    
-    // Get the most recent message to determine who we're responding to
-    const primaryMessage = newMessages[newMessages.length - 1];
-    const primaryUsername = primaryMessage.username;
-    
-    // Combine recent chat messages for additional context
-    const recentMessagesContext = newMessages
-      .map(msg => `${msg.username}: ${msg.message}`)
-      .join("\n");
-      
-    // Format the long-term memory context
-    const longTermContext = longTermMemory.length > 0 
-      ? longTermMemory.map(mem => `${mem.username}: ${mem.content}`).join("\n")
-      : "No long-term memory yet.";
-    
-    // Organize the context with clear section labels
-    const structuredContext = `
-=== BOT CONFIGURATION ===
-${botConfigContext}
-
-=== RECENT CHAT CONTEXT ===
-${recentMessagesContext}
-
-=== LONG-TERM MEMORY ===
-${longTermContext}
-
-You are responding to ${primaryUsername}. Keep responses conversational and engaging.
-Don't use emotes unless they were used in chat. If someone refers to a past message, it's okay to address it.
-`;
-      
-    // Add error handling for the API call
-    try {
-      const completion = await websim.chat.completions.create({
-        messages: [
-          {
-            role: "system",
-            content: structuredContext
-          },
-          ...conversationHistory.slice(-5).map(msg => ({
-            role: msg.role,
-            content: msg.content
-          }))
-        ]
-      });
-
-      // Mark important responses for long-term memory
-      if (completion.content.includes("important") || 
-          recentMessagesContext.includes("remember") || 
-          recentMessagesContext.includes("don't forget")) {
-        const lastUserMsg = conversationHistory.find(msg => msg.messageId === primaryMessage.messageId);
-        if (lastUserMsg) {
-          lastUserMsg.isImportant = true;
-        }
-      }
-
-      return completion.content;
-    } catch (apiError) {
-      console.error('API error when generating bot response:', apiError);
-      // Return a fallback message when API fails
-      return null;
-    }
-  } catch (error) {
-    console.error('Error generating bot response:', error);
-    return null;
+// Generate intelligent fallback responses when no AI API is available
+function generateFallbackResponse(newMessages, botContext) {
+  const primaryMessage = newMessages[newMessages.length - 1];
+  const message = primaryMessage.message.toLowerCase();
+  const username = primaryMessage.username;
+  
+  // Greeting responses
+  if (message.includes('hello') || message.includes('hi ') || message.includes('hey')) {
+    const greetings = [
+      `Hey there ${username}! 👋`,
+      `Hello ${username}! How's it going?`,
+      `Hi ${username}! Welcome to the stream!`,
+      `Hey ${username}! Good to see you here!`
+    ];
+    return greetings[Math.floor(Math.random() * greetings.length)];
   }
+  
+  // Question responses
+  if (message.includes('?')) {
+    const questionResponses = [
+      `That's a great question ${username}! Let me think about that...`,
+      `Interesting question! What do you think, chat?`,
+      `Good point ${username}! I'd love to hear more thoughts on this.`,
+      `That's something worth discussing, ${username}!`
+    ];
+    return questionResponses[Math.floor(Math.random() * questionResponses.length)];
+  }
+  
+  // Thanks responses
+  if (message.includes('thank') || message.includes('thx')) {
+    const thankResponses = [
+      `You're welcome ${username}! 😊`,
+      `Anytime ${username}! Happy to help!`,
+      `No problem at all ${username}!`,
+      `Glad I could help ${username}!`
+    ];
+    return thankResponses[Math.floor(Math.random() * thankResponses.length)];
+  }
+  
+  // Bot-specific responses
+  if (message.includes('bot') || message.includes('ai')) {
+    const botResponses = [
+      `Yes, I'm an AI bot here to chat with everyone! 🤖`,
+      `That's me! Just a friendly bot trying to keep the conversation going.`,
+      `Beep boop! AI bot at your service ${username}!`,
+      `I'm the resident AI assistant! How can I help make the stream more fun?`
+    ];
+    return botResponses[Math.floor(Math.random() * botResponses.length)];
+  }
+  
+  // Stream-related responses
+  if (message.includes('stream') || message.includes('streamer')) {
+    const streamResponses = [
+      `This stream is awesome! Thanks for being part of the community ${username}!`,
+      `Great to have you watching ${username}! Hope you're enjoying the stream!`,
+      `The stream energy is amazing today! What's everyone's favorite part so far?`,
+      `Love the stream vibes! ${username}, what brought you here today?`
+    ];
+    return streamResponses[Math.floor(Math.random() * streamResponses.length)];
+  }
+  
+  // Generic engaging responses
+  const genericResponses = [
+    `Interesting point ${username}! What does everyone else think?`,
+    `That's cool ${username}! Tell us more about that.`,
+    `Nice to see you active in chat ${username}!`,
+    `${username} bringing the good energy to chat! 🔥`,
+    `Love the discussion happening here! Keep it going ${username}!`,
+    `${username} always has something interesting to say!`,
+    `Chat is so active today! Thanks for contributing ${username}!`
+  ];
+  
+  return genericResponses[Math.floor(Math.random() * genericResponses.length)];
 }
 
 // Handle stop speech button
