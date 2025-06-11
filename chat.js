@@ -101,8 +101,7 @@ popoutButton.addEventListener('click', () => {
 
 function createPopoutHTML() {
   const currentTheme = themeSelect.value;
-  return `
-<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html>
 <head>
   <title>Twitch Chat - Pop-out</title>
@@ -279,7 +278,7 @@ function createPopoutHTML() {
       messageDiv.appendChild(usernameSpan);
 
       const messageText = document.createElement('span');
-      messageText.textContent = `: ${message}`;
+      messageText.textContent = ': ' + message;
       messageDiv.appendChild(messageText);
 
       chatBox.appendChild(messageDiv);
