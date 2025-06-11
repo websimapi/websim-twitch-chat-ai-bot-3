@@ -4,6 +4,9 @@ let botEnabled = false;
 let lastMessageTime = Date.now();
 let conversationHistory = [];
 let volume = 0.5;
+let selectedVoice = 'en-male';
+let voiceCloneSample = null;
+let currentAudio = null;
 let newMessagesReceived = false;
 let isPondering = false;
 let messagesQueue = []; // Queue to collect messages while the bot is pondering
@@ -13,10 +16,6 @@ let isSpeaking = false; // Track if TTS is currently speaking
 let speechQueue = []; // Queue for TTS sentences
 let popoutWindow = null; // Reference to popout window
 let allChatMessages = []; // Store all chat messages for popout
-let selectedVoice = null; // Selected voice for TTS
-let advancedTTS = false; // Use advanced TTS models
-let voiceCloneAudio = null; // Voice clone audio data
-let availableVoices = []; // Available system voices
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
@@ -30,9 +29,9 @@ const stopSpeechButton = document.getElementById('stop-speech');
 const themeSelect = document.getElementById('theme-select');
 const popoutButton = document.getElementById('popout-chat');
 const voiceSelect = document.getElementById('voice-select');
-const advancedTTSToggle = document.getElementById('advanced-tts');
+const voiceCloneControls = document.getElementById('voice-clone-controls');
 const voiceCloneUpload = document.getElementById('voice-clone-upload');
-const voiceCloneStatus = document.getElementById('voice-clone-status');
+const voiceUploadStatus = document.getElementById('voice-upload-status');
 
 // Theme handling
 themeSelect.addEventListener('change', (e) => {
@@ -80,6 +79,35 @@ popoutButton.addEventListener('click', () => {
       }
     });
   }
+});
+
+voiceSelect.addEventListener('change', (e) => {
+    selectedVoice = e.target.value;
+    if (selectedVoice === 'custom') {
+        voiceCloneControls.style.display = 'flex';
+    } else {
+        voiceCloneControls.style.display = 'none';
+    }
+});
+
+voiceCloneUpload.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        if (file.size > 5 * 1024 * 1024) { // 5MB limit
+            voiceUploadStatus.textContent = "File is too large (max 5MB).";
+            voiceCloneUpload.value = "";
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            voiceCloneSample = event.target.result;
+            voiceUploadStatus.textContent = `File "${file.name}" loaded.`;
+        };
+        reader.onerror = () => {
+             voiceUploadStatus.textContent = `Error reading file.`;
+        }
+        reader.readAsDataURL(file);
+    }
 });
 
 function createPopoutHTML() {
@@ -426,61 +454,6 @@ function isReferringToPreviousMessage(message) {
   return false;
 }
 
-// Generate bot response using context and recent messages
-async function generateBotResponse(newMessages) {
-  try {
-    if (!newMessages || newMessages.length === 0) {
-      return null;
-    }
-
-    const botContext = botContext.value.trim();
-    
-    // Build context for the AI
-    let contextPrompt = "You are a helpful AI chat bot for a Twitch stream. ";
-    
-    if (botContext) {
-      contextPrompt += `Your personality and context: ${botContext}\n\n`;
-    }
-    
-    // Add long-term memory context
-    if (longTermMemory.length > 0) {
-      contextPrompt += "Long-term conversation context:\n";
-      longTermMemory.forEach(memory => {
-        contextPrompt += `${memory.content}\n`;
-      });
-      contextPrompt += "\n";
-    }
-    
-    // Add recent conversation history
-    if (conversationHistory.length > 0) {
-      contextPrompt += "Recent chat history:\n";
-      conversationHistory.slice(-5).forEach(msg => {
-        contextPrompt += `${msg.content}\n`;
-      });
-      contextPrompt += "\n";
-    }
-    
-    // Add current messages to respond to
-    contextPrompt += "New messages to respond to:\n";
-    newMessages.forEach(msg => {
-      contextPrompt += `${msg.username}: ${msg.message}\n`;
-    });
-    
-    contextPrompt += "\nPlease respond naturally and conversationally as the AI bot. Keep responses concise (1-2 sentences max). Be engaging and friendly.";
-    
-    // For now, use fallback response since no AI API is configured
-    // In a real implementation, you would send contextPrompt to an AI API here
-    console.log("Bot context for AI:", contextPrompt);
-    
-    // Use the existing fallback response system
-    return generateFallbackResponse(newMessages, botContext);
-    
-  } catch (error) {
-    console.error('Error in generateBotResponse:', error);
-    return generateFallbackResponse(newMessages, botContext.value.trim());
-  }
-}
-
 // Separate function to check if the bot should respond
 function checkForBotResponse() {
   if (!botEnabled) return;
@@ -558,90 +531,26 @@ function checkForBotResponse() {
 }
 
 function speak(text) {
-  if (!('speechSynthesis' in window)) return;
-  
-  // Cancel any ongoing speech if requested to speak something new
-  if (isSpeaking) {
-    speechSynthesis.cancel();
-    isSpeaking = false;
-  }
-  
-  try {
-    // Check if voice cloning is available and should be used
-    if (voiceCloneAudio && advancedTTS) {
-      speakWithVoiceClone(text);
-    } else if (advancedTTS) {
-      speakWithAdvancedTTS(text);
-    } else {
-      // Standard TTS
-      const sentences = splitIntoSentences(text);
-      speechQueue = [...speechQueue, ...sentences];
-      
-      if (!isSpeaking) {
-        processSpeechQueue();
-      }
+    // Stop any ongoing speech before starting new
+    if (isSpeaking) {
+        if (currentAudio) {
+            currentAudio.pause();
+            currentAudio.src = '';
+            currentAudio = null;
+        }
+        speechQueue = [];
+        isSpeaking = false;
     }
-  } catch (error) {
-    console.error('Error with speech synthesis:', error);
-  }
-}
 
-async function speakWithVoiceClone(text) {
-  try {
-    voiceCloneStatus.textContent = 'Generating speech with voice clone...';
-    voiceCloneStatus.className = 'upload-status processing';
-    
-    // Simulate API call to voice cloning service
-    // In a real implementation, you would send the text and voice sample to a service
-    await new Promise(resolve => setTimeout(resolve, 2000)); // Simulate processing time
-    
-    // For now, fall back to standard TTS with a notification
-    console.log('Voice cloning would be processed here with text:', text);
-    voiceCloneStatus.textContent = 'Voice clone ready (demo mode - using standard TTS)';
-    voiceCloneStatus.className = 'upload-status success';
-    
-    // Fall back to standard TTS for demo
-    const sentences = splitIntoSentences(text);
-    speechQueue = [...speechQueue, ...sentences];
-    
-    if (!isSpeaking) {
-      processSpeechQueue();
+    try {
+        const sentences = splitIntoSentences(text);
+        speechQueue = [...speechQueue, ...sentences];
+        if (!isSpeaking) {
+            processSpeechQueue();
+        }
+    } catch (error) {
+        console.error('Error preparing speech:', error);
     }
-  } catch (error) {
-    console.error('Voice cloning error:', error);
-    voiceCloneStatus.textContent = 'Error uploading voice sample';
-    voiceCloneStatus.className = 'upload-status error';
-    
-    // Fall back to standard TTS
-    speak(text);
-  }
-}
-
-async function speakWithAdvancedTTS(text) {
-  try {
-    console.log('Using advanced TTS for:', text);
-    
-    // Simulate advanced TTS processing delay
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // In a real implementation, you would call an advanced TTS API here
-    // For now, use standard TTS with enhanced settings
-    const sentences = splitIntoSentences(text);
-    speechQueue = [...speechQueue, ...sentences];
-    
-    if (!isSpeaking) {
-      processSpeechQueue();
-    }
-  } catch (error) {
-    console.error('Advanced TTS error:', error);
-    // Fall back to standard TTS
-    const sentences = splitIntoSentences(text);
-    speechQueue = [...speechQueue, ...sentences];
-    
-    if (!isSpeaking) {
-      processSpeechQueue();
-    }
-  }
 }
 
 // Split text into natural sentences
@@ -699,126 +608,145 @@ function splitIntoSentences(text) {
 }
 
 // Process the speech queue one sentence at a time
-function processSpeechQueue() {
-  if (speechQueue.length === 0) {
-    isSpeaking = false;
-    return;
-  }
-  
-  isSpeaking = true;
-  const sentence = speechQueue.shift();
-  
-  const utterance = new SpeechSynthesisUtterance(sentence);
-  utterance.volume = volume;
-  
-  // Apply selected voice if available
-  if (selectedVoice) {
-    utterance.voice = selectedVoice;
-  }
-  
-  // Enhance quality for advanced TTS mode
-  if (advancedTTS) {
-    utterance.rate = 0.9; // Slightly slower for better quality
-    utterance.pitch = 1.0;
-  }
-  
-  // When this sentence is done, proceed to the next one
-  utterance.onend = () => {
-    processSpeechQueue();
-  };
-  
-  // If there's an error, continue with the next sentence
-  utterance.onerror = (error) => {
-    console.error('TTS error:', error);
-    processSpeechQueue();
-  };
-  
-  speechSynthesis.speak(utterance);
+async function processSpeechQueue() {
+    if (speechQueue.length === 0) {
+        isSpeaking = false;
+        currentAudio = null;
+        return;
+    }
+
+    isSpeaking = true;
+    const sentence = speechQueue.shift();
+
+    if (!sentence) {
+        processSpeechQueue();
+        return;
+    }
+
+    try {
+        const ttsOptions = { text: sentence };
+        if (selectedVoice === 'custom') {
+            if (!voiceCloneSample) {
+                console.error("Custom voice selected, but no sample is uploaded.");
+                speak("I can't speak without a voice sample. Please upload one.");
+                isSpeaking = false;
+                return;
+            }
+            ttsOptions.voice_sample = voiceCloneSample;
+        } else {
+            ttsOptions.voice = selectedVoice;
+        }
+        
+        console.log(`Requesting TTS for: "${sentence}" with voice: ${ttsOptions.voice || 'custom'}`);
+        const result = await websim.textToSpeech(ttsOptions);
+
+        if (!isSpeaking) {
+            console.log('Speech was stopped, not playing TTS response.');
+            return;
+        }
+
+        currentAudio = new Audio(result.url);
+        currentAudio.volume = volume;
+        currentAudio.play().catch(e => {
+            console.error("Audio playback failed:", e);
+            processSpeechQueue();
+        });
+
+        currentAudio.onended = () => {
+            processSpeechQueue();
+        };
+
+        currentAudio.onerror = (error) => {
+            console.error('Audio playback error:', error);
+            processSpeechQueue();
+        };
+
+    } catch (error) {
+        console.error('Error with TTS API:', error);
+        processSpeechQueue();
+    }
 }
 
-// Generate intelligent fallback responses when no AI API is available
-function generateFallbackResponse(newMessages, botContext) {
-  const primaryMessage = newMessages[newMessages.length - 1];
-  const message = primaryMessage.message.toLowerCase();
-  const username = primaryMessage.username;
-  
-  // Greeting responses
-  if (message.includes('hello') || message.includes('hi ') || message.includes('hey')) {
-    const greetings = [
-      `Hey there ${username}! 👋`,
-      `Hello ${username}! How's it going?`,
-      `Hi ${username}! Welcome to the stream!`,
-      `Hey ${username}! Good to see you here!`
-    ];
-    return greetings[Math.floor(Math.random() * greetings.length)];
+async function generateBotResponse(newMessages) {
+  try {
+    const botConfigContext = botContext.value || "You are a friendly and helpful Twitch chat bot.";
+    
+    // Get the most recent message to determine who we're responding to
+    const primaryMessage = newMessages[newMessages.length - 1];
+    const primaryUsername = primaryMessage.username;
+    
+    // Combine recent chat messages for additional context
+    const recentMessagesContext = newMessages
+      .map(msg => `${msg.username}: ${msg.message}`)
+      .join("\n");
+      
+    // Format the long-term memory context
+    const longTermContext = longTermMemory.length > 0 
+      ? longTermMemory.map(mem => `${mem.username}: ${mem.content}`).join("\n")
+      : "No long-term memory yet.";
+    
+    // Organize the context with clear section labels
+    const structuredContext = `
+=== BOT CONFIGURATION ===
+${botConfigContext}
+
+=== RECENT CHAT CONTEXT ===
+${recentMessagesContext}
+
+=== LONG-TERM MEMORY ===
+${longTermContext}
+
+You are responding to ${primaryUsername}. Keep responses conversational and engaging.
+Don't use emotes unless they were used in chat. If someone refers to a past message, it's okay to address it.
+`;
+      
+    // Add error handling for the API call
+    try {
+      const completion = await websim.chat.completions.create({
+        messages: [
+          {
+            role: "system",
+            content: structuredContext
+          },
+          ...conversationHistory.slice(-5).map(msg => ({
+            role: msg.role,
+            content: msg.content
+          }))
+        ]
+      });
+
+      // Mark important responses for long-term memory
+      if (completion.content.includes("important") || 
+          recentMessagesContext.includes("remember") || 
+          recentMessagesContext.includes("don't forget")) {
+        const lastUserMsg = conversationHistory.find(msg => msg.messageId === primaryMessage.messageId);
+        if (lastUserMsg) {
+          lastUserMsg.isImportant = true;
+        }
+      }
+
+      return completion.content;
+    } catch (apiError) {
+      console.error('API error when generating bot response:', apiError);
+      // Return a fallback message when API fails
+      return null;
+    }
+  } catch (error) {
+    console.error('Error generating bot response:', error);
+    return null;
   }
-  
-  // Question responses
-  if (message.includes('?')) {
-    const questionResponses = [
-      `That's a great question ${username}! Let me think about that...`,
-      `Interesting question! What do you think, chat?`,
-      `Good point ${username}! I'd love to hear more thoughts on this.`,
-      `That's something worth discussing, ${username}!`
-    ];
-    return questionResponses[Math.floor(Math.random() * questionResponses.length)];
-  }
-  
-  // Thanks responses
-  if (message.includes('thank') || message.includes('thx')) {
-    const thankResponses = [
-      `You're welcome ${username}! 😊`,
-      `Anytime ${username}! Happy to help!`,
-      `No problem at all ${username}!`,
-      `Glad I could help ${username}!`
-    ];
-    return thankResponses[Math.floor(Math.random() * thankResponses.length)];
-  }
-  
-  // Bot-specific responses
-  if (message.includes('bot') || message.includes('ai')) {
-    const botResponses = [
-      `Yes, I'm an AI bot here to chat with everyone! 🤖`,
-      `That's me! Just a friendly bot trying to keep the conversation going.`,
-      `Beep boop! AI bot at your service ${username}!`,
-      `I'm the resident AI assistant! How can I help make the stream more fun?`
-    ];
-    return botResponses[Math.floor(Math.random() * botResponses.length)];
-  }
-  
-  // Stream-related responses
-  if (message.includes('stream') || message.includes('streamer')) {
-    const streamResponses = [
-      `This stream is awesome! Thanks for being part of the community ${username}!`,
-      `Great to have you watching ${username}! Hope you're enjoying the stream!`,
-      `The stream energy is amazing today! What's everyone's favorite part so far?`,
-      `Love the stream vibes! ${username}, what brought you here today?`
-    ];
-    return streamResponses[Math.floor(Math.random() * streamResponses.length)];
-  }
-  
-  // Generic engaging responses
-  const genericResponses = [
-    `Interesting point ${username}! What does everyone else think?`,
-    `That's cool ${username}! Tell us more about that.`,
-    `Nice to see you active in chat ${username}!`,
-    `${username} bringing the good energy to chat! 🔥`,
-    `Love the discussion happening here! Keep it going ${username}!`,
-    `${username} always has something interesting to say!`,
-    `Chat is so active today! Thanks for contributing ${username}!`
-  ];
-  
-  return genericResponses[Math.floor(Math.random() * genericResponses.length)];
 }
 
 // Handle stop speech button
 stopSpeechButton.addEventListener('click', () => {
-  if (window.speechSynthesis) {
-    window.speechSynthesis.cancel();
-    isSpeaking = false;
-    speechQueue = [];
-    console.log('Speech stopped');
+  speechQueue = [];
+  isSpeaking = false;
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.src = '';
+    currentAudio = null;
   }
+  console.log('Speech stopped');
 });
 
 function disconnectFromChat() {
@@ -826,9 +754,13 @@ function disconnectFromChat() {
     try {
       // Cancel any ongoing speech when disconnecting
       if (isSpeaking) {
-        speechSynthesis.cancel();
-        isSpeaking = false;
         speechQueue = [];
+        isSpeaking = false;
+        if (currentAudio) {
+            currentAudio.pause();
+            currentAudio.src = '';
+            currentAudio = null;
+        }
       }
       
       client.disconnect()
@@ -902,73 +834,6 @@ channelInput.addEventListener('keypress', (e) => {
     connectButton.click();
   }
 });
-
-// Voice control setup
-function initializeVoices() {
-  if ('speechSynthesis' in window) {
-    const updateVoices = () => {
-      availableVoices = speechSynthesis.getVoices();
-      populateVoiceSelect();
-    };
-    
-    updateVoices();
-    speechSynthesis.onvoiceschanged = updateVoices;
-  }
-}
-
-function populateVoiceSelect() {
-  voiceSelect.innerHTML = '<option value="default">Default</option>';
-  
-  availableVoices.forEach((voice, index) => {
-    const option = document.createElement('option');
-    option.value = index;
-    option.textContent = `${voice.name} (${voice.lang})`;
-    voiceSelect.appendChild(option);
-  });
-}
-
-// Voice selection event listener
-voiceSelect.addEventListener('change', (e) => {
-  if (e.target.value === 'default') {
-    selectedVoice = null;
-  } else {
-    selectedVoice = availableVoices[parseInt(e.target.value)];
-  }
-});
-
-// Advanced TTS toggle
-advancedTTSToggle.addEventListener('change', (e) => {
-  advancedTTS = e.target.checked;
-});
-
-// Voice clone upload handler
-voiceCloneUpload.addEventListener('change', (e) => {
-  const file = e.target.files[0];
-  if (file) {
-    voiceCloneStatus.textContent = 'Processing voice sample...';
-    voiceCloneStatus.className = 'upload-status processing';
-    
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      voiceCloneAudio = event.target.result;
-      voiceCloneStatus.textContent = 'Voice sample uploaded successfully';
-      voiceCloneStatus.className = 'upload-status success';
-      
-      // In a real implementation, you would send this to a voice cloning service
-      console.log('Voice clone audio uploaded:', file.name);
-    };
-    
-    reader.onerror = () => {
-      voiceCloneStatus.textContent = 'Error uploading voice sample';
-      voiceCloneStatus.className = 'upload-status error';
-    };
-    
-    reader.readAsDataURL(file);
-  }
-});
-
-// Initialize voices on page load
-initializeVoices();
 
 // Global error handler for unhandled promise rejections
 window.addEventListener('unhandledrejection', function(event) {
