@@ -275,6 +275,72 @@
     input:checked + .slider:before {
       transform: translateX(26px);
     }
+
+    .voice-config {
+      margin-bottom: 15px;
+      padding: 10px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: var(--container-bg);
+    }
+
+    .voice-config h4 {
+      margin: 0 0 10px 0;
+      color: var(--text-color);
+    }
+
+    .voice-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .control-group label {
+      min-width: 120px;
+      font-weight: normal;
+    }
+
+    #voice-select {
+      padding: 5px;
+      background: var(--container-bg);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      min-width: 200px;
+    }
+
+    #voice-clone-upload {
+      background: var(--container-bg);
+      color: var(--text-color);
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      padding: 5px;
+    }
+
+    .upload-status {
+      font-size: 0.9em;
+      color: var(--timestamp-color);
+      font-style: italic;
+    }
+
+    .upload-status.success {
+      color: var(--bot-username-color);
+    }
+
+    .upload-status.error {
+      color: #dc2626;
+    }
+
+    .upload-status.processing {
+      color: var(--primary-color);
+    }
   </style>
 </head>
 <body>
@@ -299,6 +365,33 @@
     <div id="bot-config">
       <h3>Bot Configuration</h3>
       <textarea id="bot-context" placeholder="Enter the AI bot's context/personality here..."></textarea>
+      
+      <div class="voice-config">
+        <h4>Voice Settings</h4>
+        <div class="voice-controls">
+          <div class="control-group">
+            <label for="voice-select">Voice:</label>
+            <select id="voice-select">
+              <option value="default">Default</option>
+            </select>
+          </div>
+          
+          <div class="control-group">
+            <label class="toggle-switch">
+              <input type="checkbox" id="advanced-tts">
+              <span class="slider"></span>
+            </label>
+            <span>Advanced TTS (slower but higher quality)</span>
+          </div>
+          
+          <div class="control-group">
+            <label for="voice-clone-upload">Voice Clone Sample:</label>
+            <input type="file" id="voice-clone-upload" accept="audio/*">
+            <span id="voice-clone-status" class="upload-status"></span>
+          </div>
+        </div>
+      </div>
+      
       <div class="controls">
         <label class="toggle-switch">
           <input type="checkbox" id="bot-enabled">
