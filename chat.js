@@ -370,7 +370,7 @@ volumeControl.addEventListener('input', (e) => {
 botToggle.addEventListener('change', (e) => {
   botEnabled = e.target.checked;
   if (botEnabled) {
-    speak("AI bot activated and monitoring chat for responses.");
+    speak("AI bot activated. I'll be monitoring the chat.");
     // Reset state and start the bot response loop
     isCheckingForResponse = false;
     botResponseCooldown = false;
@@ -419,9 +419,6 @@ function connectToChat() {
     client.connect()
       .then(() => {
         console.log('Successfully connected to Twitch');
-        // Show warning about bot functionality
-        statusDiv.className = 'status connected';
-        statusDiv.innerHTML = `Connected to ${channel}'s chat<br><small style="color: orange;">⚠️ Bot is in read-only mode. To enable bot responses, configure OAuth authentication.</small>`;
       })
       .catch(err => {
         console.error('Error connecting to Twitch:', err);
@@ -431,6 +428,8 @@ function connectToChat() {
 
     // Setup event handlers
     client.on('connected', () => {
+      statusDiv.className = 'status connected';
+      statusDiv.textContent = `Connected to ${channel}'s chat`;
       connectButton.textContent = 'Disconnect';
     });
 
@@ -606,66 +605,34 @@ function checkForBotResponse() {
         setTimeout(() => {
           generateBotResponse(newMessages)
             .then(botResponse => {
-              if (botResponse && client && botEnabled) {
+              if (botResponse && botEnabled) {
                 try {
-                  const channel = client.getChannels()[0];
-                  if (channel) {
-                    console.log('Sending bot response:', botResponse.substring(0, 100) + '...');
-                    client.say(channel, botResponse)
-                      .then(() => {
-                        speak(botResponse);
-                        
-                        // Mark messages as processed
-                        newMessages.forEach(msg => {
-                          processedMessageIds.add(msg.messageId);
-                        });
-                        
-                        // Add bot's response to conversation history
-                        conversationHistory.push({
-                          role: "assistant",
-                          content: botResponse,
-                          timestamp: Date.now()
-                        });
-                        
-                        // Clean up processed messages from queue
-                        messagesQueue = messagesQueue.filter(msg => !processedMessageIds.has(msg.messageId));
-                        
-                        // Shorter cooldown period (10 seconds)
-                        setTimeout(() => {
-                          botResponseCooldown = false;
-                          console.log('Bot response cooldown ended');
-                        }, 10000);
-                        
-                        // Update last message time to prevent immediate re-triggering
-                        lastMessageTime = Date.now();
-                      })
-                      .catch(err => {
-                        console.error('Error sending message to channel:', err);
-                        
-                        // Handle authentication errors gracefully
-                        if (err.message && err.message.includes('anonymous')) {
-                          console.log('Bot cannot send messages without authentication. Playing TTS only.');
-                          statusDiv.innerHTML = statusDiv.innerHTML.replace('<small style="color: orange;">⚠️ Bot is in read-only mode. To enable bot responses, configure OAuth authentication.</small>', 
-                            '<small style="color: red;">⚠️ Bot authentication required to send messages. Currently TTS-only mode.</small>');
-                          
-                          // Still speak the response even if we can't send it to chat
-                          speak(botResponse);
-                          
-                          // Add a visual indicator that this was a bot response (even though not sent)
-                          addChatMessage('[BOT Response - Not Sent]', botResponse, { bot: true });
-                        }
-                        
-                        // Mark messages as processed even on error to prevent spam
-                        newMessages.forEach(msg => {
-                          processedMessageIds.add(msg.messageId);
-                        });
-                        
-                        // Clean up processed messages from queue
-                        messagesQueue = messagesQueue.filter(msg => !processedMessageIds.has(msg.messageId));
-                        
-                        botResponseCooldown = false;
-                      });
-                  }
+                  console.log('Playing bot response as TTS:', botResponse.substring(0, 100) + '...');
+                  speak(botResponse);
+                  
+                  // Mark messages as processed
+                  newMessages.forEach(msg => {
+                    processedMessageIds.add(msg.messageId);
+                  });
+                  
+                  // Add bot's response to conversation history
+                  conversationHistory.push({
+                    role: "assistant",
+                    content: botResponse,
+                    timestamp: Date.now()
+                  });
+                  
+                  // Clean up processed messages from queue
+                  messagesQueue = messagesQueue.filter(msg => !processedMessageIds.has(msg.messageId));
+                  
+                  // Shorter cooldown period (10 seconds)
+                  setTimeout(() => {
+                    botResponseCooldown = false;
+                    console.log('Bot response cooldown ended');
+                  }, 10000);
+                  
+                  // Update last message time to prevent immediate re-triggering
+                  lastMessageTime = Date.now();
                 } catch (err) {
                   console.error('Error in bot response handling:', err);
                   botResponseCooldown = false;
