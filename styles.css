@@ -311,3 +311,119 @@ input:checked + .slider {
 input:checked + .slider:before {
   transform: translateX(26px);
 }
+
+#tts-monitor {
+  margin-bottom: 20px;
+  padding: 15px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--container-bg);
+}
+
+#tts-monitor h3 {
+  margin-top: 0;
+  color: var(--text-color);
+}
+
+.tts-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding: 10px;
+  background: var(--chat-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}
+
+.tts-btn {
+  background: #dc3545;
+  color: white;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.tts-btn:hover {
+  background: #c82333;
+}
+
+#tts-status {
+  font-weight: bold;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--chat-bg);
+  border: 1px solid var(--border-color);
+}
+
+#tts-status.playing {
+  background: #28a745;
+  color: white;
+}
+
+#tts-status.idle {
+  background: var(--chat-bg);
+  color: var(--text-color);
+}
+
+#tts-queue-section, #tts-history-section {
+  margin-bottom: 15px;
+}
+
+#tts-queue-section h4, #tts-history-section h4 {
+  margin: 0 0 10px 0;
+  color: var(--text-color);
+  font-size: 1em;
+}
+
+#tts-queue, #tts-history {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--chat-bg);
+}
+
+.tts-item {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tts-item:last-child {
+  border-bottom: none;
+}
+
+.tts-item.current-playing {
+  background: rgba(40, 167, 69, 0.1);
+  border-left: 4px solid #28a745;
+}
+
+.tts-transcript {
+  flex: 1;
+  font-size: 0.9em;
+  color: var(--text-color);
+  word-wrap: break-word;
+}
+
+.tts-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 0.8em;
+  color: var(--timestamp-color);
+  white-space: nowrap;
+}
+
+.tts-timestamp {
+  margin-bottom: 4px;
+}
+
+.tts-voice {
+  font-style: italic;
+}

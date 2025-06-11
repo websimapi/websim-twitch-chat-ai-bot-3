@@ -17,6 +17,8 @@ let selectedVoice = 'en-male';
 let advancedTts = false;
 let voiceCloneFile = null;
 let advancedTtsMode = 'models'; // 'models' or 'clone'
+let ttsHistory = []; // Store completed TTS items
+let currentTtsItem = null; // Track currently playing TTS item
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
@@ -36,6 +38,11 @@ const advancedModelsRadio = document.getElementById('advanced-models');
 const voiceCloneRadio = document.getElementById('voice-clone');
 const voiceFileLabel = document.getElementById('voice-file-label');
 const voiceFileInput = document.getElementById('voice-file');
+const clearTtsHistoryBtn = document.getElementById('clear-tts-history');
+const ttsStatusSpan = document.getElementById('tts-status');
+const queueCountSpan = document.getElementById('queue-count');
+const ttsQueueDiv = document.getElementById('tts-queue');
+const ttsHistoryDiv = document.getElementById('tts-history');
 
 // Voice controls
 voiceSelect.addEventListener('change', (e) => {
@@ -566,14 +573,28 @@ function speak(text) {
     // For websim TTS, we'll need to track and cancel differently
     speechQueue = [];
     isSpeaking = false;
+    updateTtsStatus();
   }
   
   try {
     // Split text into sentences
     const sentences = splitIntoSentences(text);
     
-    // Add sentences to speech queue
-    speechQueue = [...speechQueue, ...sentences];
+    // Create TTS items for each sentence and add to queue
+    sentences.forEach(sentence => {
+      const ttsItem = {
+        id: Date.now() + Math.random(),
+        transcript: sentence,
+        timestamp: new Date(),
+        voice: getCurrentVoiceDescription(),
+        status: 'queued'
+      };
+      speechQueue.push(ttsItem);
+    });
+    
+    // Update UI
+    updateTtsQueueUI();
+    updateTtsStatus();
     
     // Start processing the speech queue if not already speaking
     if (!isSpeaking) {
@@ -584,73 +605,37 @@ function speak(text) {
   }
 }
 
-// Split text into natural sentences
-function splitIntoSentences(text) {
-  if (!text) return [];
-  
-  // Match sentence endings (., !, ?) followed by space or end of string
-  // But be careful with common abbreviations, decimals, etc.
-  const sentenceRegex = /[.!?]+(?=\s|$)/g;
-  
-  // First, handle cases like "Dr.", "Mr.", etc. by temporarily replacing them
-  const preserveAbbreviations = text
-    .replace(/Mr\./g, "Mr#DOT#")
-    .replace(/Mrs\./g, "Mrs#DOT#")
-    .replace(/Dr\./g, "Dr#DOT#")
-    .replace(/Ph\.D\./g, "PhD#DOT#")
-    .replace(/etc\./g, "etc#DOT#")
-    .replace(/vs\./g, "vs#DOT#")
-    .replace(/i\.e\./g, "ie#DOT#")
-    .replace(/e\.g\./g, "eg#DOT#");
-  
-  // Split by the regex
-  let sentences = [];
-  let lastIndex = 0;
-  let match;
-  
-  // Find all sentence boundaries
-  while ((match = sentenceRegex.exec(preserveAbbreviations)) !== null) {
-    // Extract the sentence and restore the original punctuation
-    const sentence = preserveAbbreviations
-      .substring(lastIndex, match.index + match[0].length)
-      .replace(/#DOT#/g, ".");
-    
-    sentences.push(sentence.trim());
-    lastIndex = match.index + match[0].length;
-  }
-  
-  // Add the last part if it exists
-  if (lastIndex < preserveAbbreviations.length) {
-    const lastSentence = preserveAbbreviations
-      .substring(lastIndex)
-      .replace(/#DOT#/g, ".");
-    
-    if (lastSentence.trim()) {
-      sentences.push(lastSentence.trim());
+function getCurrentVoiceDescription() {
+  if (advancedTts) {
+    if (advancedTtsMode === 'clone' && voiceCloneFile) {
+      return `Voice Clone: ${voiceCloneFile.name}`;
+    } else if (advancedTtsMode === 'models') {
+      return `Advanced: ${selectedVoice}`;
     }
   }
-  
-  // If no sentences were found (no punctuation), treat the whole text as one sentence
-  if (sentences.length === 0 && text.trim()) {
-    sentences.push(text.trim());
-  }
-  
-  return sentences;
+  return `Standard: ${selectedVoice}`;
 }
 
 // Process the speech queue one sentence at a time using websim TTS
 async function processSpeechQueue() {
   if (speechQueue.length === 0) {
     isSpeaking = false;
+    currentTtsItem = null;
+    updateTtsStatus();
+    updateTtsQueueUI();
     return;
   }
   
   isSpeaking = true;
-  const sentence = speechQueue.shift();
+  currentTtsItem = speechQueue.shift();
+  currentTtsItem.status = 'playing';
+  
+  updateTtsStatus();
+  updateTtsQueueUI();
   
   try {
     let ttsOptions = {
-      text: sentence
+      text: currentTtsItem.transcript
     };
     
     // Determine which TTS method to use based on advanced TTS settings
@@ -679,17 +664,31 @@ async function processSpeechQueue() {
     }
     
     const result = await websim.textToSpeech(ttsOptions);
+    currentTtsItem.audioUrl = result.url;
     
     // Create audio element and play
     const audio = new Audio(result.url);
     audio.volume = volume;
     
     audio.onended = () => {
+      // Move completed item to history
+      currentTtsItem.status = 'completed';
+      ttsHistory.unshift(currentTtsItem);
+      
+      // Keep history manageable (max 50 items)
+      if (ttsHistory.length > 50) {
+        ttsHistory.pop();
+      }
+      
+      updateTtsHistoryUI();
       processSpeechQueue();
     };
     
     audio.onerror = (error) => {
       console.error('TTS audio error:', error);
+      currentTtsItem.status = 'error';
+      ttsHistory.unshift(currentTtsItem);
+      updateTtsHistoryUI();
       processSpeechQueue();
     };
     
@@ -698,13 +697,16 @@ async function processSpeechQueue() {
   } catch (error) {
     console.error('TTS generation error:', error);
     // Fall back to browser speech synthesis for this sentence
-    fallbackToBuiltInTTS(sentence);
+    fallbackToBuiltInTTS(currentTtsItem.transcript);
   }
 }
 
 // Fallback to built-in browser TTS if websim TTS fails
 function fallbackToBuiltInTTS(sentence) {
   if (!('speechSynthesis' in window)) {
+    currentTtsItem.status = 'error';
+    ttsHistory.unshift(currentTtsItem);
+    updateTtsHistoryUI();
     processSpeechQueue();
     return;
   }
@@ -713,85 +715,98 @@ function fallbackToBuiltInTTS(sentence) {
   utterance.volume = volume;
   
   utterance.onend = () => {
+    currentTtsItem.status = 'completed';
+    currentTtsItem.voice += ' (Fallback)';
+    ttsHistory.unshift(currentTtsItem);
+    updateTtsHistoryUI();
     processSpeechQueue();
   };
   
   utterance.onerror = (error) => {
     console.error('Fallback TTS error:', error);
+    currentTtsItem.status = 'error';
+    ttsHistory.unshift(currentTtsItem);
+    updateTtsHistoryUI();
     processSpeechQueue();
   };
   
   speechSynthesis.speak(utterance);
 }
 
-async function generateBotResponse(newMessages) {
-  try {
-    const botConfigContext = botContext.value || "You are a friendly and helpful Twitch chat bot.";
-    
-    // Get the most recent message to determine who we're responding to
-    const primaryMessage = newMessages[newMessages.length - 1];
-    const primaryUsername = primaryMessage.username;
-    
-    // Combine recent chat messages for additional context
-    const recentMessagesContext = newMessages
-      .map(msg => `${msg.username}: ${msg.message}`)
-      .join("\n");
-      
-    // Format the long-term memory context
-    const longTermContext = longTermMemory.length > 0 
-      ? longTermMemory.map(mem => `${mem.username}: ${mem.content}`).join("\n")
-      : "No long-term memory yet.";
-    
-    // Organize the context with clear section labels
-    const structuredContext = `
-=== BOT CONFIGURATION ===
-${botConfigContext}
-
-=== RECENT CHAT CONTEXT ===
-${recentMessagesContext}
-
-=== LONG-TERM MEMORY ===
-${longTermContext}
-
-You are responding to ${primaryUsername}. Keep responses conversational and engaging.
-Don't use emotes unless they were used in chat. If someone refers to a past message, it's okay to address it.
-`;
-      
-    // Add error handling for the API call
-    try {
-      const completion = await websim.chat.completions.create({
-        messages: [
-          {
-            role: "system",
-            content: structuredContext
-          },
-          ...conversationHistory.slice(-5).map(msg => ({
-            role: msg.role,
-            content: msg.content
-          }))
-        ]
-      });
-
-      // Mark important responses for long-term memory
-      if (completion.content.includes("important") || 
-          recentMessagesContext.includes("remember") || 
-          recentMessagesContext.includes("don't forget")) {
-        const lastUserMsg = conversationHistory.find(msg => msg.messageId === primaryMessage.messageId);
-        if (lastUserMsg) {
-          lastUserMsg.isImportant = true;
-        }
-      }
-
-      return completion.content;
-    } catch (apiError) {
-      console.error('API error when generating bot response:', apiError);
-      // Return a fallback message when API fails
-      return null;
-    }
-  } catch (error) {
-    console.error('Error generating bot response:', error);
-    return null;
+function updateTtsStatus() {
+  if (isSpeaking && currentTtsItem) {
+    ttsStatusSpan.textContent = 'Playing';
+    ttsStatusSpan.className = 'playing';
+  } else {
+    ttsStatusSpan.textContent = 'Idle';
+    ttsStatusSpan.className = 'idle';
   }
+}
+
+function updateTtsQueueUI() {
+  queueCountSpan.textContent = speechQueue.length;
+  ttsQueueDiv.innerHTML = '';
+  
+  // Show currently playing item first if exists
+  if (currentTtsItem && currentTtsItem.status === 'playing') {
+    const itemDiv = createTtsItemElement(currentTtsItem, true);
+    ttsQueueDiv.appendChild(itemDiv);
+  }
+  
+  // Show queued items
+  speechQueue.forEach(item => {
+    const itemDiv = createTtsItemElement(item, false);
+    ttsQueueDiv.appendChild(itemDiv);
+  });
+}
+
+function updateTtsHistoryUI() {
+  ttsHistoryDiv.innerHTML = '';
+  
+  ttsHistory.forEach(item => {
+    const itemDiv = createTtsItemElement(item, false);
+    ttsHistoryDiv.appendChild(itemDiv);
+  });
+}
+
+function createTtsItemElement(item, isCurrentlyPlaying) {
+  const itemDiv = document.createElement('div');
+  itemDiv.className = 'tts-item';
+  
+  if (isCurrentlyPlaying) {
+    itemDiv.classList.add('current-playing');
+  }
+  
+  const transcriptDiv = document.createElement('div');
+  transcriptDiv.className = 'tts-transcript';
+  transcriptDiv.textContent = item.transcript;
+  
+  const metaDiv = document.createElement('div');
+  metaDiv.className = 'tts-meta';
+  
+  const timestampDiv = document.createElement('div');
+  timestampDiv.className = 'tts-timestamp';
+  timestampDiv.textContent = item.timestamp.toLocaleTimeString();
+  
+  const voiceDiv = document.createElement('div');
+  voiceDiv.className = 'tts-voice';
+  voiceDiv.textContent = item.voice;
+  
+  metaDiv.appendChild(timestampDiv);
+  metaDiv.appendChild(voiceDiv);
+  
+  // Add status for completed items
+  if (item.status === 'error') {
+    const statusDiv = document.createElement('div');
+    statusDiv.style.color = '#dc3545';
+    statusDiv.textContent = 'Error';
+    metaDiv.appendChild(statusDiv);
+  }
+  
+  itemDiv.appendChild(transcriptDiv);
+  itemDiv.appendChild(metaDiv);
+  
+  return itemDiv;
 }
 
 // Handle stop speech button
@@ -799,6 +814,12 @@ stopSpeechButton.addEventListener('click', () => {
   // Stop websim TTS by clearing queue and stopping current audio
   speechQueue = [];
   isSpeaking = false;
+  
+  if (currentTtsItem) {
+    currentTtsItem.status = 'cancelled';
+    ttsHistory.unshift(currentTtsItem);
+    currentTtsItem = null;
+  }
   
   // Also stop any fallback speech synthesis
   if (window.speechSynthesis) {
@@ -811,6 +832,10 @@ stopSpeechButton.addEventListener('click', () => {
     audio.pause();
     audio.currentTime = 0;
   });
+  
+  updateTtsStatus();
+  updateTtsQueueUI();
+  updateTtsHistoryUI();
   
   console.log('All speech stopped');
 });
@@ -895,6 +920,12 @@ channelInput.addEventListener('keypress', (e) => {
   if (e.key === 'Enter') {
     connectButton.click();
   }
+});
+
+// Clear TTS history
+clearTtsHistoryBtn.addEventListener('click', () => {
+  ttsHistory = [];
+  updateTtsHistoryUI();
 });
 
 // Global error handler for unhandled promise rejections
