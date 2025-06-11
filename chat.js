@@ -426,6 +426,61 @@ function isReferringToPreviousMessage(message) {
   return false;
 }
 
+// Generate bot response using context and recent messages
+async function generateBotResponse(newMessages) {
+  try {
+    if (!newMessages || newMessages.length === 0) {
+      return null;
+    }
+
+    const botContext = botContext.value.trim();
+    
+    // Build context for the AI
+    let contextPrompt = "You are a helpful AI chat bot for a Twitch stream. ";
+    
+    if (botContext) {
+      contextPrompt += `Your personality and context: ${botContext}\n\n`;
+    }
+    
+    // Add long-term memory context
+    if (longTermMemory.length > 0) {
+      contextPrompt += "Long-term conversation context:\n";
+      longTermMemory.forEach(memory => {
+        contextPrompt += `${memory.content}\n`;
+      });
+      contextPrompt += "\n";
+    }
+    
+    // Add recent conversation history
+    if (conversationHistory.length > 0) {
+      contextPrompt += "Recent chat history:\n";
+      conversationHistory.slice(-5).forEach(msg => {
+        contextPrompt += `${msg.content}\n`;
+      });
+      contextPrompt += "\n";
+    }
+    
+    // Add current messages to respond to
+    contextPrompt += "New messages to respond to:\n";
+    newMessages.forEach(msg => {
+      contextPrompt += `${msg.username}: ${msg.message}\n`;
+    });
+    
+    contextPrompt += "\nPlease respond naturally and conversationally as the AI bot. Keep responses concise (1-2 sentences max). Be engaging and friendly.";
+    
+    // For now, use fallback response since no AI API is configured
+    // In a real implementation, you would send contextPrompt to an AI API here
+    console.log("Bot context for AI:", contextPrompt);
+    
+    // Use the existing fallback response system
+    return generateFallbackResponse(newMessages, botContext);
+    
+  } catch (error) {
+    console.error('Error in generateBotResponse:', error);
+    return generateFallbackResponse(newMessages, botContext.value.trim());
+  }
+}
+
 // Separate function to check if the bot should respond
 function checkForBotResponse() {
   if (!botEnabled) return;
