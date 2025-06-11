@@ -25,6 +25,8 @@ let botUsername = null; // Track bot's username to prevent self-responses
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
+const botUsernameInput = document.getElementById('bot-username');
+const oauthTokenInput = document.getElementById('oauth-token');
 const connectButton = document.getElementById('connect-btn');
 const chatBox = document.getElementById('chat-box');
 const statusDiv = document.getElementById('status');
@@ -399,15 +401,31 @@ connectButton.addEventListener('click', () => {
 
 function connectToChat() {
   const channel = channelInput.value.toLowerCase().trim();
+  const botUsername = botUsernameInput.value.toLowerCase().trim();
+  const oauthToken = oauthTokenInput.value.trim();
   
   if (!channel) {
     alert('Please enter a channel name');
+    return;
+  }
+  
+  if (!botUsername || !oauthToken) {
+    alert('Please enter bot username and OAuth token to send messages');
+    return;
+  }
+  
+  if (!oauthToken.startsWith('oauth:')) {
+    alert('OAuth token should start with "oauth:"');
     return;
   }
 
   // Create new client using window.tmi.Client
   try {
     client = new window.tmi.Client({
+      identity: {
+        username: botUsername,
+        password: oauthToken
+      },
       connection: {
         secure: true,
         reconnect: true
