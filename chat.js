@@ -35,6 +35,7 @@ const advancedTtsOptions = document.getElementById('advanced-tts-options');
 const advancedModelsRadio = document.getElementById('advanced-models');
 const voiceCloneRadio = document.getElementById('voice-clone');
 const voiceFileLabel = document.getElementById('voice-file-label');
+const voiceFileInput = document.getElementById('voice-file');
 
 // Voice controls
 voiceSelect.addEventListener('change', (e) => {
@@ -65,6 +66,18 @@ voiceCloneRadio.addEventListener('change', (e) => {
   if (e.target.checked) {
     advancedTtsMode = 'clone';
     updateAdvancedTtsUI();
+  }
+});
+
+// Handle voice file upload for cloning
+voiceFileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) {
+    // Store the file for voice cloning
+    voiceCloneFile = file;
+    console.log('Voice clone file selected:', file.name);
+  } else {
+    voiceCloneFile = null;
   }
 });
 
@@ -644,7 +657,14 @@ async function processSpeechQueue() {
     if (advancedTts) {
       if (advancedTtsMode === 'clone' && voiceCloneFile) {
         // Use voice cloning with uploaded file
-        ttsOptions.voice_sample = voiceCloneFile;
+        // Convert File object to data URL for websim TTS
+        const reader = new FileReader();
+        const fileDataUrl = await new Promise((resolve, reject) => {
+          reader.onload = (e) => resolve(e.target.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(voiceCloneFile);
+        });
+        ttsOptions.voice_sample = fileDataUrl;
       } else if (advancedTtsMode === 'models') {
         // Use advanced TTS models
         ttsOptions.voice = selectedVoice;
