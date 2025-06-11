@@ -616,6 +616,25 @@ function getCurrentVoiceDescription() {
   return `Standard: ${selectedVoice}`;
 }
 
+function splitIntoSentences(text) {
+  if (!text || typeof text !== 'string') {
+    return [];
+  }
+  
+  // Split text into sentences using common sentence endings
+  // This regex looks for periods, exclamation marks, or question marks followed by whitespace or end of string
+  const sentences = text.split(/[.!?]+(?:\s+|$)/)
+    .map(sentence => sentence.trim())
+    .filter(sentence => sentence.length > 0);
+  
+  // If no sentences were found (no punctuation), return the whole text as one sentence
+  if (sentences.length === 0) {
+    return [text.trim()];
+  }
+  
+  return sentences;
+}
+
 // Process the speech queue one sentence at a time using websim TTS
 async function processSpeechQueue() {
   if (speechQueue.length === 0) {
