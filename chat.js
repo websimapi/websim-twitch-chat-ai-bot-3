@@ -25,8 +25,6 @@ let botUsername = null; // Track bot's username to prevent self-responses
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
-const botUsernameInput = document.getElementById('bot-username');
-const oauthTokenInput = document.getElementById('oauth-token');
 const connectButton = document.getElementById('connect-btn');
 const chatBox = document.getElementById('chat-box');
 const statusDiv = document.getElementById('status');
@@ -372,7 +370,7 @@ volumeControl.addEventListener('input', (e) => {
 botToggle.addEventListener('change', (e) => {
   botEnabled = e.target.checked;
   if (botEnabled) {
-    speak("AI bot activated. I'll be monitoring the chat.");
+    speak("AI bot activated and monitoring chat for responses.");
     // Reset state and start the bot response loop
     isCheckingForResponse = false;
     botResponseCooldown = false;
@@ -401,31 +399,15 @@ connectButton.addEventListener('click', () => {
 
 function connectToChat() {
   const channel = channelInput.value.toLowerCase().trim();
-  const botUsername = botUsernameInput.value.toLowerCase().trim();
-  const oauthToken = oauthTokenInput.value.trim();
   
   if (!channel) {
     alert('Please enter a channel name');
-    return;
-  }
-  
-  if (!botUsername || !oauthToken) {
-    alert('Please enter bot username and OAuth token to send messages');
-    return;
-  }
-  
-  if (!oauthToken.startsWith('oauth:')) {
-    alert('OAuth token should start with "oauth:"');
     return;
   }
 
   // Create new client using window.tmi.Client
   try {
     client = new window.tmi.Client({
-      identity: {
-        username: botUsername,
-        password: oauthToken
-      },
       connection: {
         secure: true,
         reconnect: true
@@ -437,6 +419,9 @@ function connectToChat() {
     client.connect()
       .then(() => {
         console.log('Successfully connected to Twitch');
+        // Show warning about bot functionality
+        statusDiv.className = 'status connected';
+        statusDiv.innerHTML = `Connected to ${channel}'s chat<br><small style="color: orange;">⚠️ Bot is in read-only mode. To enable bot responses, configure OAuth authentication.</small>`;
       })
       .catch(err => {
         console.error('Error connecting to Twitch:', err);
@@ -446,8 +431,6 @@ function connectToChat() {
 
     // Setup event handlers
     client.on('connected', () => {
-      statusDiv.className = 'status connected';
-      statusDiv.textContent = `Connected to ${channel}'s chat`;
       connectButton.textContent = 'Disconnect';
     });
 
@@ -658,6 +641,28 @@ function checkForBotResponse() {
                       })
                       .catch(err => {
                         console.error('Error sending message to channel:', err);
+                        
+                        // Handle authentication errors gracefully
+                        if (err.message && err.message.includes('anonymous')) {
+                          console.log('Bot cannot send messages without authentication. Playing TTS only.');
+                          statusDiv.innerHTML = statusDiv.innerHTML.replace('<small style="color: orange;">⚠️ Bot is in read-only mode. To enable bot responses, configure OAuth authentication.</small>', 
+                            '<small style="color: red;">⚠️ Bot authentication required to send messages. Currently TTS-only mode.</small>');
+                          
+                          // Still speak the response even if we can't send it to chat
+                          speak(botResponse);
+                          
+                          // Add a visual indicator that this was a bot response (even though not sent)
+                          addChatMessage('[BOT Response - Not Sent]', botResponse, { bot: true });
+                        }
+                        
+                        // Mark messages as processed even on error to prevent spam
+                        newMessages.forEach(msg => {
+                          processedMessageIds.add(msg.messageId);
+                        });
+                        
+                        // Clean up processed messages from queue
+                        messagesQueue = messagesQueue.filter(msg => !processedMessageIds.has(msg.messageId));
+                        
                         botResponseCooldown = false;
                       });
                   }
