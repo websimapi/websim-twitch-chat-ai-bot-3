@@ -16,6 +16,7 @@ let allChatMessages = []; // Store all chat messages for popout
 let selectedVoice = 'en-male';
 let advancedTts = false;
 let voiceCloneFile = null;
+let advancedTtsMode = 'models'; // 'models' or 'clone'
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
@@ -30,7 +31,10 @@ const themeSelect = document.getElementById('theme-select');
 const popoutButton = document.getElementById('popout-chat');
 const voiceSelect = document.getElementById('voice-select');
 const advancedTtsToggle = document.getElementById('advanced-tts');
-const voiceFileInput = document.getElementById('voice-file');
+const advancedTtsOptions = document.getElementById('advanced-tts-options');
+const advancedModelsRadio = document.getElementById('advanced-models');
+const voiceCloneRadio = document.getElementById('voice-clone');
+const voiceFileLabel = document.getElementById('voice-file-label');
 
 // Voice controls
 voiceSelect.addEventListener('change', (e) => {
@@ -39,17 +43,40 @@ voiceSelect.addEventListener('change', (e) => {
 
 advancedTtsToggle.addEventListener('change', (e) => {
   advancedTts = e.target.checked;
-});
-
-voiceFileInput.addEventListener('change', (e) => {
-  const file = e.target.files[0];
-  if (file) {
-    voiceCloneFile = file;
-    console.log('Voice clone file selected:', file.name);
+  if (advancedTts) {
+    advancedTtsOptions.style.display = 'flex';
+    advancedTtsOptions.style.gap = '10px';
+    updateAdvancedTtsUI();
   } else {
-    voiceCloneFile = null;
+    advancedTtsOptions.style.display = 'none';
+    voiceFileLabel.style.display = 'none';
   }
 });
+
+// Handle advanced TTS mode selection
+advancedModelsRadio.addEventListener('change', (e) => {
+  if (e.target.checked) {
+    advancedTtsMode = 'models';
+    updateAdvancedTtsUI();
+  }
+});
+
+voiceCloneRadio.addEventListener('change', (e) => {
+  if (e.target.checked) {
+    advancedTtsMode = 'clone';
+    updateAdvancedTtsUI();
+  }
+});
+
+function updateAdvancedTtsUI() {
+  if (advancedTtsMode === 'clone') {
+    voiceFileLabel.style.display = 'flex';
+    voiceFileLabel.style.alignItems = 'center';
+    voiceFileLabel.style.gap = '5px';
+  } else {
+    voiceFileLabel.style.display = 'none';
+  }
+}
 
 // Theme handling
 themeSelect.addEventListener('change', (e) => {
@@ -613,14 +640,19 @@ async function processSpeechQueue() {
       text: sentence
     };
     
-    // Determine which TTS method to use
-    if (voiceCloneFile) {
-      // Use voice cloning with uploaded file
-      ttsOptions.voice_sample = voiceCloneFile;
-    } else if (advancedTts) {
-      // Use advanced TTS models (these take longer)
-      ttsOptions.voice = selectedVoice;
-      ttsOptions.advanced = true;
+    // Determine which TTS method to use based on advanced TTS settings
+    if (advancedTts) {
+      if (advancedTtsMode === 'clone' && voiceCloneFile) {
+        // Use voice cloning with uploaded file
+        ttsOptions.voice_sample = voiceCloneFile;
+      } else if (advancedTtsMode === 'models') {
+        // Use advanced TTS models
+        ttsOptions.voice = selectedVoice;
+        ttsOptions.advanced = true;
+      } else {
+        // Fallback to regular TTS if advanced settings are incomplete
+        ttsOptions.voice = selectedVoice;
+      }
     } else {
       // Use standard TTS with selected voice
       ttsOptions.voice = selectedVoice;

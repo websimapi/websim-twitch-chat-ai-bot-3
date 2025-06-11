@@ -230,6 +230,23 @@ button.popout-btn:hover {
   white-space: nowrap;
 }
 
+#advanced-tts-options {
+  display: none;
+  gap: 10px;
+  margin-left: 10px;
+}
+
+#advanced-tts-options label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.9em;
+}
+
+#voice-file-label {
+  display: none;
+}
+
 .controls select {
   padding: 4px;
   background: var(--container-bg);

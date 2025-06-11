@@ -339,7 +339,17 @@
           <span class="slider"></span>
         </label>
         <span>Advanced TTS</span>
-        <label>
+        <div id="advanced-tts-options" style="display: none;">
+          <label>
+            <input type="radio" name="advanced-mode" value="models" id="advanced-models" checked>
+            Advanced Models
+          </label>
+          <label>
+            <input type="radio" name="advanced-mode" value="clone" id="voice-clone">
+            Voice Clone
+          </label>
+        </div>
+        <label id="voice-file-label" style="display: none;">
           Voice Clone:
           <input type="file" id="voice-file" accept=".wav,.mp3" style="width: 150px;">
         </label>
