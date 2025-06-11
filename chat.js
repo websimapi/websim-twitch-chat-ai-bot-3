@@ -19,6 +19,9 @@ let voiceCloneFile = null;
 let advancedTtsMode = 'models'; // 'models' or 'clone'
 let ttsHistory = []; // Store completed TTS items
 let currentTtsItem = null; // Track currently playing TTS item
+let isCheckingForResponse = false; // Prevent multiple response check loops
+let botResponseCooldown = false; // Prevent rapid responses
+let botUsername = null; // Track bot's username to prevent self-responses
 
 // Initialize elements
 const channelInput = document.getElementById('channel-input');
@@ -368,8 +371,17 @@ botToggle.addEventListener('change', (e) => {
   botEnabled = e.target.checked;
   if (botEnabled) {
     speak("AI bot activated. I'll be monitoring the chat.");
-    // Start the bot response loop when activated
-    checkForBotResponse();
+    // Start the bot response loop when activated (only if not already running)
+    if (!isCheckingForResponse) {
+      checkForBotResponse();
+    }
+  } else {
+    // Reset state when bot is disabled
+    isCheckingForResponse = false;
+    botResponseCooldown = false;
+    messagesQueue = [];
+    newMessagesReceived = false;
+    isPondering = false;
   }
 });
 
@@ -427,10 +439,30 @@ function connectToChat() {
     client.on('message', async (channel, tags, message, self) => {
       addChatMessage(tags['display-name'], message, tags);
       
-      if (botEnabled && !self) {
+      // Store bot's username when it first speaks
+      if (self && !botUsername) {
+        botUsername = tags['display-name'];
+      }
+      
+      if (botEnabled && !self && !botResponseCooldown) {
+        // Don't respond to bot's own messages (additional check)
+        if (botUsername && tags['display-name'] === botUsername) {
+          return;
+        }
+        
         try {
           // Generate a unique identifier for this message
-          const messageId = `${tags.id || tags['user-id']}_${Date.now()}`;
+          const messageId = `${tags.id || tags['user-id']}_${Date.now()}_${Math.random()}`;
+          
+          // Check if we've already processed a very similar message recently
+          const recentSimilar = conversationHistory.some(msg => 
+            msg.timestamp && (Date.now() - msg.timestamp < 5000) && 
+            msg.content && msg.content.includes(message.substring(0, 20))
+          );
+          
+          if (recentSimilar) {
+            return; // Skip very similar recent messages
+          }
           
           // Add message to conversation history with user info
           conversationHistory.push({
@@ -455,16 +487,20 @@ function connectToChat() {
             }
           }
           
-          // Signal that new messages have been received
-          newMessagesReceived = true;
-          
-          // Add to messages queue for processing
-          messagesQueue.push({
-            username: tags['display-name'],
-            message: message,
-            messageId: messageId,
-            userId: tags['user-id']
-          });
+          // Only add to queue if not already pondering and we don't have too many queued messages
+          if (!isPondering && messagesQueue.length < 3) {
+            // Signal that new messages have been received
+            newMessagesReceived = true;
+            lastMessageTime = Date.now();
+            
+            // Add to messages queue for processing
+            messagesQueue.push({
+              username: tags['display-name'],
+              message: message,
+              messageId: messageId,
+              userId: tags['user-id']
+            });
+          }
         } catch (error) {
           console.error('Error processing message:', error);
         }
@@ -542,78 +578,94 @@ function isReferringToPreviousMessage(message) {
 
 // Separate function to check if the bot should respond
 function checkForBotResponse() {
-  if (!botEnabled) return;
+  if (!botEnabled || isCheckingForResponse) return;
+  
+  isCheckingForResponse = true;
 
-  const now = Date.now();
-  const timeElapsed = now - lastMessageTime;
-  
-  // Check if we have new messages, enough time has passed, and bot isn't already pondering
-  if (newMessagesReceived && timeElapsed > 7000 && !isPondering && messagesQueue.length > 0) {
-    // Filter out messages the bot has already directly responded to
-    // unless someone else is referring to them
-    const newMessages = messagesQueue.filter(msg => {
-      const alreadyProcessed = processedMessageIds.has(msg.messageId);
-      const isReferenced = isReferringToPreviousMessage(msg.message);
-      
-      // Keep messages that are either new (not processed) or being referenced by others
-      return !alreadyProcessed || isReferenced;
-    });
-    
-    // Only proceed if there are valid messages to respond to
-    if (newMessages.length > 0) {
-      isPondering = true;
-      newMessagesReceived = false;
-      
-      // Visual indicator that the bot is thinking (optional)
-      console.log("Bot is pondering a response...");
-      
-      // Generate response after a short "pondering" delay (500-1500ms)
-      const ponderTime = Math.random() * 1000 + 500;
-      setTimeout(() => {
-        generateBotResponse(newMessages)
-          .then(botResponse => {
-            if (botResponse && client) {
-              try {
-                const channel = client.getChannels()[0];
-                client.say(channel, botResponse)
-                  .catch(err => console.error('Error sending message to channel:', err));
-                
-                speak(botResponse);
-                lastMessageTime = Date.now();
-                
-                // Mark all messages in this batch as processed
-                newMessages.forEach(msg => {
-                  processedMessageIds.add(msg.messageId);
-                });
-                
-                // Add bot's response to conversation history
-                conversationHistory.push({
-                  role: "assistant",
-                  content: botResponse,
-                  timestamp: Date.now()
-                });
-                
-                // Clear the messages queue of processed messages
-                messagesQueue = messagesQueue.filter(msg => !processedMessageIds.has(msg.messageId));
-              } catch (err) {
-                console.error('Error in bot response handling:', err);
-              }
-            }
-            isPondering = false;
-          })
-          .catch(err => {
-            console.error('Error generating response:', err);
-            isPondering = false;
-          });
-      }, ponderTime);
-    } else {
-      // No new messages to respond to
-      newMessagesReceived = false;
+  const checkLoop = () => {
+    if (!botEnabled) {
+      isCheckingForResponse = false;
+      return;
     }
-  }
+
+    const now = Date.now();
+    const timeElapsed = now - lastMessageTime;
+    
+    // Check if we have new messages, enough time has passed, and bot isn't already pondering
+    if (newMessagesReceived && timeElapsed > 8000 && !isPondering && !botResponseCooldown && messagesQueue.length > 0) {
+      // Filter out messages the bot has already directly responded to
+      const newMessages = messagesQueue.filter(msg => {
+        const alreadyProcessed = processedMessageIds.has(msg.messageId);
+        return !alreadyProcessed;
+      });
+      
+      // Only proceed if there are valid messages to respond to
+      if (newMessages.length > 0) {
+        isPondering = true;
+        botResponseCooldown = true;
+        newMessagesReceived = false;
+        
+        // Visual indicator that the bot is thinking (optional)
+        console.log("Bot is pondering a response...");
+        
+        // Generate response after a short "pondering" delay (1000-2000ms)
+        const ponderTime = Math.random() * 1000 + 1000;
+        setTimeout(() => {
+          generateBotResponse(newMessages)
+            .then(botResponse => {
+              if (botResponse && client && botEnabled) {
+                try {
+                  const channel = client.getChannels()[0];
+                  client.say(channel, botResponse)
+                    .then(() => {
+                      speak(botResponse);
+                      lastMessageTime = Date.now();
+                      
+                      // Mark all messages in this batch as processed
+                      newMessages.forEach(msg => {
+                        processedMessageIds.add(msg.messageId);
+                      });
+                      
+                      // Add bot's response to conversation history
+                      conversationHistory.push({
+                        role: "assistant",
+                        content: botResponse,
+                        timestamp: Date.now()
+                      });
+                      
+                      // Clear the messages queue of processed messages
+                      messagesQueue = messagesQueue.filter(msg => !processedMessageIds.has(msg.messageId));
+                      
+                      // Set cooldown period before next response (15 seconds)
+                      setTimeout(() => {
+                        botResponseCooldown = false;
+                      }, 15000);
+                    })
+                    .catch(err => console.error('Error sending message to channel:', err));
+                } catch (err) {
+                  console.error('Error in bot response handling:', err);
+                }
+              }
+              isPondering = false;
+            })
+            .catch(err => {
+              console.error('Error generating response:', err);
+              isPondering = false;
+              botResponseCooldown = false;
+            });
+        }, ponderTime);
+      } else {
+        // No new messages to respond to
+        newMessagesReceived = false;
+      }
+    }
+    
+    // Continue checking every 2 seconds instead of 1
+    setTimeout(checkLoop, 2000);
+  };
   
-  // Continue checking every second
-  setTimeout(checkForBotResponse, 1000);
+  // Start the check loop
+  checkLoop();
 }
 
 function speak(text) {
