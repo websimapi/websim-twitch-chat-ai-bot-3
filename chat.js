@@ -457,7 +457,6 @@ function checkForBotResponse() {
                   .catch(err => console.error('Error sending message to channel:', err));
                 
                 speak(botResponse);
-                addChatMessage('AI Bot', botResponse, { 'bot': true });
                 lastMessageTime = Date.now();
                 
                 // Mark all messages in this batch as processed
